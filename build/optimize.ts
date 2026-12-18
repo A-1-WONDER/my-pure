@@ -8,6 +8,7 @@ const include = [
   "qs",
   "mitt",
   "xlsx",
+  "exceljs",
   "dayjs",
   "axios",
   "pinia",

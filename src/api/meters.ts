@@ -128,6 +128,9 @@ export interface MeterDetailData {
   status: string;
   enabled: boolean;
   totalPower: number;
+  /** 精采 realtime ddmiObj.d6 原始表底 */
+  lastD6?: number | null;
+  lastD6Time?: string | null;
   remainingAmount: number;
   relayStatus: string;
   voltage: number;
@@ -244,6 +247,32 @@ export const getElectricMeterDetails = (id: number) => {
   return http.request<Result<ElectricMeterDetailsData>>(
     "get",
     `/api/electric-meters/${id}/details`
+  );
+};
+
+/** 按需刷新累计用电量响应 */
+export interface RefreshMeterPowerResult {
+  success?: boolean;
+  refreshed?: boolean;
+  fromCache?: boolean;
+  message?: string;
+  id?: number;
+  meterNo?: string;
+  totalPower?: number;
+  lastD6?: number | null;
+  lastD6Time?: string | null;
+  lastSyncTime?: string;
+}
+
+/**
+ * 按需刷新累计用电量（打精采并回写库；冷却期内返回快照）
+ * POST /api/meters/{id}/refresh-power
+ * 权限：meter:list
+ */
+export const refreshMeterPower = (id: number) => {
+  return http.request<RefreshMeterPowerResult>(
+    "post",
+    `/api/meters/${id}/refresh-power`
   );
 };
 

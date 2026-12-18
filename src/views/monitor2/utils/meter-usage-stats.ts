@@ -25,6 +25,7 @@ export type UsageSummary = {
   todayLabel: string;
   currentMonthLabel: string;
   currentYearLabel: string;
+  yearCoverageLabel: string;
 };
 
 export type MeterUsageCacheEntry = {
@@ -69,7 +70,8 @@ function emptySummary(anchor: Dayjs): UsageSummary {
     currentHourLabel: isToday ? dayjs().format("HH:00") : "--",
     todayLabel: anchor.format("YYYY-MM-DD"),
     currentMonthLabel: anchor.format("YYYY-MM"),
-    currentYearLabel: anchor.format("YYYY")
+    currentYearLabel: anchor.format("YYYY"),
+    yearCoverageLabel: ""
   };
 }
 
@@ -266,11 +268,19 @@ export async function prefetchMeterUsageSummary(
     }
 
     if (settled[3].status === "fulfilled") {
+      const yearRaw = settled[3].value as Record<string, any>;
       summary.currentYearPower = Number(
-        extractYearPowerValue(settled[3].value as Record<string, any>).toFixed(
-          2
-        )
+        extractYearPowerValue(yearRaw).toFixed(2)
       );
+      const expectedDays = Number(yearRaw?.expectedDays);
+      const coveredDays = Number(yearRaw?.daysWithDayCount);
+      if (
+        yearRaw?.coverageComplete === false &&
+        Number.isFinite(expectedDays) &&
+        expectedDays > 0
+      ) {
+        summary.yearCoverageLabel = `覆盖${Number.isFinite(coveredDays) ? coveredDays : 0}/${expectedDays}天`;
+      }
     } else {
       errors.push("年");
       console.warn("摘要年用电失败:", settled[3].reason);
@@ -453,3 +463,14 @@ export function getSeriesForDimension(
   if (dimension === "month") return entry.monthSeries ?? [];
   return entry.yearSeries ?? [];
 }
+
+/** 按日期范围查询（图表 + 明细同源）；实现见 meter-usage-range */
+export {
+  defaultUsageDateRange,
+  getCachedUsageRange,
+  loadUsageRange,
+  prefetchUsageRange,
+  type UsageDetailRow,
+  type UsageRangeQuery,
+  type UsageRangeResult
+} from "./meter-usage-range";

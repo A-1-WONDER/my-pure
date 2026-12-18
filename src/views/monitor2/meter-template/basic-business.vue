@@ -74,7 +74,9 @@
               </div>
             </div>
             <div class="p-3 border rounded">
-              <div class="label text-gray-500 text-sm mb-1">最后抄表时间</div>
+              <div class="label text-gray-500 text-sm mb-1">
+                {{ isElectric ? "最后同步时间" : "最后抄表时间" }}
+              </div>
               <div class="value font-medium">
                 {{ displayLastReadTime }}
               </div>
@@ -96,123 +98,17 @@
                 当前仅电表接入时/日/月/年能耗统计
               </div>
             </template>
-            <template v-else>
-              <div class="mb-3 flex flex-wrap items-center gap-2">
-                <el-date-picker
-                  v-model="usageQueryDate"
-                  type="date"
-                  placeholder="选择日期"
-                  value-format="YYYY-MM-DD"
-                  :clearable="false"
-                  class="w-[170px]!"
-                />
-                <el-button
-                  type="primary"
-                  :loading="usageSummaryLoading || usageSeriesLoading"
-                  @click="onUsageQuery"
-                >
-                  查询
-                </el-button>
-                <el-button
-                  type="success"
-                  :loading="usageExporting"
-                  @click="exportUsageExcel"
-                >
-                  导出为Excel
-                </el-button>
-                <span class="text-xs text-gray-400">
-                  <template v-if="usageSummaryLoading">加载中...</template>
-                  <template v-else-if="usageSummaryFetchedAt">
-                    更新于 {{ usageSummaryFetchedAt }}
-                  </template>
-                </span>
-              </div>
-
-              <div class="mb-2 flex items-center justify-between">
-                <h4 class="text-md font-medium">用量摘要</h4>
-              </div>
-              <div
-                v-if="usageSummaryError"
-                class="mb-3 text-xs text-orange-500"
-              >
-                {{ usageSummaryError }}
-              </div>
-              <div class="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-                <div class="rounded border p-3 text-center">
-                  <div class="mb-1 text-xs text-gray-500">此时</div>
-                  <div class="text-xl font-bold text-blue-600">
-                    {{ formatPower(usageSummary.currentHourPower) }}
-                    {{ config.unit }}
-                  </div>
-                  <div class="mt-1 text-xs text-gray-400">
-                    {{ usageSummary.currentHourLabel }}
-                  </div>
-                </div>
-                <div class="rounded border p-3 text-center">
-                  <div class="mb-1 text-xs text-gray-500">当日</div>
-                  <div class="text-xl font-bold text-cyan-600">
-                    {{ formatPower(usageSummary.todayPower) }}
-                    {{ config.unit }}
-                  </div>
-                  <div class="mt-1 text-xs text-gray-400">
-                    {{ usageSummary.todayLabel }}
-                  </div>
-                </div>
-                <div class="rounded border p-3 text-center">
-                  <div class="mb-1 text-xs text-gray-500">当月</div>
-                  <div class="text-xl font-bold text-green-600">
-                    {{ formatPower(usageSummary.currentMonthPower) }}
-                    {{ config.unit }}
-                  </div>
-                  <div class="mt-1 text-xs text-gray-400">
-                    {{ usageSummary.currentMonthLabel }}
-                  </div>
-                </div>
-                <div class="rounded border p-3 text-center">
-                  <div class="mb-1 text-xs text-gray-500">当年</div>
-                  <div class="text-xl font-bold text-purple-600">
-                    {{ formatPower(usageSummary.currentYearPower) }}
-                    {{ config.unit }}
-                  </div>
-                  <div class="mt-1 text-xs text-gray-400">
-                    {{ usageSummary.currentYearLabel }}
-                  </div>
-                </div>
-              </div>
-
-              <div
-                class="mb-2 flex flex-wrap items-center justify-between gap-2"
-              >
-                <h4 class="text-md font-medium">用量趋势</h4>
-                <el-radio-group
-                  v-model="usageDimension"
-                  size="small"
-                  @change="onUsageDimensionChange"
-                >
-                  <el-radio-button value="hour">时</el-radio-button>
-                  <el-radio-button value="day">日</el-radio-button>
-                  <el-radio-button value="month">月</el-radio-button>
-                  <el-radio-button value="year">年</el-radio-button>
-                </el-radio-group>
-              </div>
-              <div class="relative rounded border bg-gray-50 p-4">
-                <div
-                  v-if="usageSeriesError"
-                  class="py-8 text-center text-sm text-red-500"
-                >
-                  {{ usageSeriesError }}
-                </div>
-                <template v-else>
-                  <div
-                    v-if="usageSeriesLoading"
-                    class="absolute inset-0 z-10 flex items-center justify-center bg-gray-50/80 text-sm text-gray-400"
-                  >
-                    曲线加载中...
-                  </div>
-                  <div ref="usageTrendRef" style="width: 100%; height: 260px" />
-                </template>
-              </div>
-            </template>
+            <MeterUsageStatsPanel
+              v-else-if="resolvedMeterId != null"
+              ref="usageStatsPanelRef"
+              :meter-id="resolvedMeterId"
+              :meter-no="displayMeterNo"
+              :collector-no="displayCollectorNo"
+              :unit="config.unit || 'kWh'"
+            />
+            <div v-else class="py-8 text-center text-sm text-gray-500">
+              缺少电表ID，无法加载用量统计
+            </div>
           </div>
         </el-tab-pane>
 
@@ -294,18 +190,7 @@
 
 <script setup lang="ts">
 import dayjs from "dayjs";
-import * as echarts from "echarts";
-import { utils, writeFile } from "xlsx";
-import {
-  ref,
-  reactive,
-  onMounted,
-  onUnmounted,
-  watch,
-  computed,
-  nextTick
-} from "vue";
-import { message } from "@/utils/message";
+import { ref, reactive, onMounted, watch, computed } from "vue";
 import { getCollectorDetail } from "@/api/collector";
 import { getAlarmEventQueryList } from "@/api/alarm-event-query";
 import { getOperationLogsList } from "@/api/system";
@@ -315,16 +200,12 @@ import {
   formatMeterInstallAddress
 } from "../utils/meter-display";
 import { resolveMeterListOnlineDisplay } from "../utils/device-online-status";
+import { refreshMeterPower } from "@/api/meters";
 import {
-  ensureMeterUsageSeries,
-  getMeterUsageCache,
-  getSeriesForDimension,
-  invalidateMeterUsageCache,
-  normalizeUsageAnchorDate,
-  prefetchMeterUsageSummary,
-  type UsageDimension,
-  type UsageSummary
-} from "../utils/meter-usage-stats";
+  defaultUsageDateRange,
+  prefetchUsageRange
+} from "../utils/meter-usage-range";
+import MeterUsageStatsPanel from "./components/usage-stats/MeterUsageStatsPanel.vue";
 
 const props = defineProps({
   data: {
@@ -396,11 +277,11 @@ const displayAddress = computed(() => {
 
 const displayRemark = computed(() => listRow.value.remark || "-");
 
-/** 电表：与列表「累计用电量」totalPower 一致 */
+/** 电表：与列表「当前读数」一致，缺快照显示 — */
 const displayTotalReading = computed(() => {
   if (isElectric.value) {
-    const p = listRow.value.totalPower;
-    if (p == null || p === "") return "0";
+    const p = listRow.value.lastD6;
+    if (p == null || p === "") return "—";
     return String(p);
   }
   const v = listRow.value.currentReading;
@@ -417,35 +298,13 @@ const extraFieldsToShow = computed(() => {
   return props.config?.extraFields ?? [];
 });
 
-const usageTrendRef = ref<HTMLElement | null>(null);
-let usageTrendChart: echarts.ECharts | null = null;
-
-const usageDimension = ref<UsageDimension>("hour");
-const usageQueryDate = ref(dayjs().format("YYYY-MM-DD"));
-const usageExporting = ref(false);
-const usageSummaryLoading = ref(false);
-const usageSeriesLoading = ref(false);
-const usageSummaryError = ref("");
-const usageSeriesError = ref("");
-const usageSummaryFetchedAt = ref("");
-const usageSummary = reactive<UsageSummary>({
-  currentHourPower: 0,
-  todayPower: 0,
-  currentMonthPower: 0,
-  currentYearPower: 0,
-  currentHourLabel: dayjs().format("HH:00"),
-  todayLabel: dayjs().format("YYYY-MM-DD"),
-  currentMonthLabel: dayjs().format("YYYY-MM"),
-  currentYearLabel: dayjs().format("YYYY")
-});
+const usageStatsPanelRef = ref<{ refresh: () => Promise<void> } | null>(null);
 
 const formatTs = (v: unknown) => {
   if (v == null || v === "") return "";
   const d = dayjs(v as string);
   return d.isValid() ? d.format("YYYY-MM-DD HH:mm:ss") : String(v);
 };
-
-const formatPower = (value?: number) => Number(value || 0).toFixed(2);
 
 const resolveMeterId = () => {
   const raw = listRow.value.id;
@@ -454,228 +313,19 @@ const resolveMeterId = () => {
   return Number.isFinite(n) ? n : null;
 };
 
-const resolveAnchorDate = () =>
-  normalizeUsageAnchorDate(
-    usageQueryDate.value || dayjs().format("YYYY-MM-DD")
+const resolvedMeterId = computed(() => resolveMeterId());
+
+const displayCollectorNo = computed(() => {
+  const r = listRow.value;
+  return (
+    r.collectorNo ||
+    r.collectorCode ||
+    r.collectorSn ||
+    (r.collectorId != null && r.collectorId !== ""
+      ? String(r.collectorId)
+      : "—")
   );
-
-const applySummaryFromCache = (meterId: number) => {
-  const entry = getMeterUsageCache(meterId, resolveAnchorDate());
-  if (entry.summary) {
-    Object.assign(usageSummary, entry.summary);
-  }
-  usageSummaryError.value = entry.summaryError || "";
-  usageSummaryFetchedAt.value = entry.summaryFetchedAt || "";
-};
-
-const updateUsageTrendChart = (points: { label: string; power: number }[]) => {
-  if (!isElectric.value || !usageTrendRef.value) return;
-
-  if (usageTrendChart && usageTrendChart.getDom() !== usageTrendRef.value) {
-    usageTrendChart.dispose();
-    usageTrendChart = null;
-  }
-
-  if (!usageTrendChart) {
-    usageTrendChart = echarts.init(usageTrendRef.value);
-  }
-
-  const dimLabel =
-    usageDimension.value === "hour"
-      ? "时"
-      : usageDimension.value === "day"
-        ? "日"
-        : usageDimension.value === "month"
-          ? "月"
-          : "年";
-
-  usageTrendChart.setOption(
-    {
-      tooltip: {
-        trigger: "axis",
-        formatter: params => {
-          const first = Array.isArray(params) ? params[0] : params;
-          return `${first.axisValue}<br/>用电量: ${formatPower(first.data)} ${props.config.unit}`;
-        }
-      },
-      grid: {
-        left: "3%",
-        right: "4%",
-        bottom: "3%",
-        top: "12%",
-        containLabel: true
-      },
-      xAxis: {
-        type: "category",
-        data: points.map(item => item.label)
-      },
-      yAxis: {
-        type: "value",
-        name: `用量(${props.config.unit})`
-      },
-      series: [
-        {
-          name: `${dimLabel}用电量`,
-          type: "bar",
-          data: points.map(item => item.power),
-          itemStyle: { color: "#409EFF" },
-          barMaxWidth: 28
-        }
-      ]
-    },
-    true
-  );
-};
-
-async function prefetchUsageSummary(force = false) {
-  if (!isElectric.value) return;
-  const meterId = resolveMeterId();
-  if (meterId == null) {
-    usageSummaryError.value = "缺少电表ID，无法加载用量摘要";
-    return;
-  }
-  const anchor = resolveAnchorDate();
-  usageQueryDate.value = anchor;
-
-  if (force) {
-    invalidateMeterUsageCache(meterId, anchor);
-  }
-
-  applySummaryFromCache(meterId);
-  if (!force && getMeterUsageCache(meterId, anchor).summary) {
-    return;
-  }
-
-  usageSummaryLoading.value = true;
-  try {
-    const entry = await prefetchMeterUsageSummary(meterId, anchor);
-    applySummaryFromCache(meterId);
-    if (entry.summary) Object.assign(usageSummary, entry.summary);
-  } catch (error) {
-    console.error("预取用量摘要失败:", error);
-    usageSummaryError.value = "用量摘要加载失败";
-  } finally {
-    usageSummaryLoading.value = false;
-  }
-}
-
-async function loadUsageSeriesForDimension(dimension: UsageDimension) {
-  if (!isElectric.value) return;
-  const meterId = resolveMeterId();
-  if (meterId == null) {
-    usageSeriesError.value = "缺少电表ID";
-    return;
-  }
-  const anchor = resolveAnchorDate();
-
-  usageSeriesLoading.value = true;
-  usageSeriesError.value = "";
-  try {
-    if (!getMeterUsageCache(meterId, anchor).summary) {
-      await prefetchMeterUsageSummary(meterId, anchor);
-      applySummaryFromCache(meterId);
-    }
-    const entry = await ensureMeterUsageSeries(meterId, dimension, anchor);
-    applySummaryFromCache(meterId);
-    usageSeriesError.value = entry.seriesError[dimension] || "";
-    const points = getSeriesForDimension(entry, dimension);
-    await nextTick();
-    updateUsageTrendChart(points);
-  } catch (error) {
-    console.error("加载用量曲线失败:", error);
-    usageSeriesError.value = "曲线数据加载失败";
-  } finally {
-    usageSeriesLoading.value = false;
-  }
-}
-
-const onUsageDimensionChange = () => {
-  void loadUsageSeriesForDimension(usageDimension.value);
-};
-
-const onUsageQuery = async () => {
-  await prefetchUsageSummary(true);
-  await loadUsageSeriesForDimension(usageDimension.value);
-};
-
-const exportUsageExcel = async () => {
-  if (!isElectric.value) {
-    message("当前仅电表支持导出用量", { type: "warning" });
-    return;
-  }
-  const meterId = resolveMeterId();
-  if (meterId == null) {
-    message("缺少电表ID", { type: "warning" });
-    return;
-  }
-
-  usageExporting.value = true;
-  try {
-    const anchor = resolveAnchorDate();
-    await prefetchMeterUsageSummary(meterId, anchor);
-    const entry = await ensureMeterUsageSeries(
-      meterId,
-      usageDimension.value,
-      anchor
-    );
-    applySummaryFromCache(meterId);
-    const points = getSeriesForDimension(entry, usageDimension.value);
-    if (!points.length) {
-      message("没有可导出的曲线数据", { type: "warning" });
-      return;
-    }
-
-    const dimLabel =
-      usageDimension.value === "hour"
-        ? "时"
-        : usageDimension.value === "day"
-          ? "日"
-          : usageDimension.value === "month"
-            ? "月"
-            : "年";
-    const meterNo = displayMeterNo.value;
-    const unit = props.config.unit || "kWh";
-
-    const sheetData: (string | number)[][] = [
-      ["电表编号", meterNo],
-      ["查询日期", anchor],
-      ["统计维度", dimLabel],
-      [],
-      ["摘要项", "数值", "说明"],
-      [
-        "此时",
-        Number(usageSummary.currentHourPower || 0),
-        usageSummary.currentHourLabel
-      ],
-      ["当日", Number(usageSummary.todayPower || 0), usageSummary.todayLabel],
-      [
-        "当月",
-        Number(usageSummary.currentMonthPower || 0),
-        usageSummary.currentMonthLabel
-      ],
-      [
-        "当年",
-        Number(usageSummary.currentYearPower || 0),
-        usageSummary.currentYearLabel
-      ],
-      [],
-      ["时间点", `用电量(${unit})`],
-      ...points.map(p => [p.label, Number(p.power || 0)])
-    ];
-
-    const workSheet = utils.aoa_to_sheet(sheetData);
-    const workBook = utils.book_new();
-    utils.book_append_sheet(workBook, workSheet, `${dimLabel}用量`);
-    const fileName = `电表用量_${meterNo}_${anchor}_${dimLabel}_${dayjs().format("YYYYMMDD_HHmmss")}.xlsx`;
-    writeFile(workBook, fileName);
-    message("导出成功", { type: "success" });
-  } catch (error) {
-    console.error("导出用量失败:", error);
-    message("导出失败，请重试", { type: "error" });
-  } finally {
-    usageExporting.value = false;
-  }
-};
+});
 
 async function loadCollectorTimes() {
   collectorCreateFmt.value = "";
@@ -718,10 +368,11 @@ const displayInstallTime = computed(() => {
   return formatTs(info.installTime) || info.installTime || "-";
 });
 
-/** 电表：与采集器管理「最后采集时间」一致（优先接口） */
+/** 电表：优先累计电量 lastSyncTime，其次采集器最后采集时间 */
 const displayLastReadTime = computed(() => {
   if (isElectric.value) {
     return (
+      formatTs(listRow.value.lastSyncTime) ||
       collectorLastCollectFmt.value ||
       formatTs(
         listRow.value.lastReadTime ||
@@ -854,11 +505,28 @@ function syncRowData() {
   });
 }
 
+function prefetchUsageStatsQuiet() {
+  if (!isElectric.value) return;
+  const meterId = resolveMeterId();
+  if (meterId == null) return;
+  const [startDate, endDate] = defaultUsageDateRange();
+  void prefetchUsageRange({
+    meterId,
+    dimension: "day",
+    startDate,
+    endDate,
+    ignoreRadio: 1,
+    transformerRatio: 1,
+    unit: props.config?.unit || "kWh"
+  });
+}
+
 onMounted(() => {
   syncRowData();
   loadCollectorTimes();
-  void prefetchUsageSummary();
   loadAlarmRecords();
+  // 打开弹窗即预取默认日用量，切到「用量统计」可立刻出数
+  prefetchUsageStatsQuiet();
 });
 
 watch(
@@ -867,13 +535,10 @@ watch(
     syncRowData();
     if (id === prevId) return;
     loadCollectorTimes();
-    void prefetchUsageSummary();
     loadAlarmRecords();
+    prefetchUsageStatsQuiet();
     if (activeTab.value === "operations") {
       loadOperationRecords();
-    }
-    if (activeTab.value === "statistics" && isElectric.value) {
-      void loadUsageSeriesForDimension(usageDimension.value);
     }
   }
 );
@@ -882,17 +547,12 @@ watch(
   () => props.meterType,
   () => {
     loadCollectorTimes();
-    void prefetchUsageSummary();
   }
 );
 
 watch(
   () => activeTab.value,
-  async value => {
-    if (value === "statistics") {
-      await prefetchUsageSummary();
-      await loadUsageSeriesForDimension(usageDimension.value);
-    }
+  value => {
     if (value === "alarms") {
       loadAlarmRecords();
     }
@@ -902,24 +562,34 @@ watch(
   }
 );
 
-onUnmounted(() => {
-  if (usageTrendChart) {
-    usageTrendChart.dispose();
-    usageTrendChart = null;
-  }
-});
-
-const onRefresh = () => {
+const onRefresh = async () => {
   loadCollectorTimes();
   const meterId = resolveMeterId();
-  if (meterId != null) {
-    invalidateMeterUsageCache(meterId, resolveAnchorDate());
-  }
-  void prefetchUsageSummary(true).then(() => {
-    if (activeTab.value === "statistics") {
-      void loadUsageSeriesForDimension(usageDimension.value);
+  if (isElectric.value && meterId != null) {
+    try {
+      const res: any = await refreshMeterPower(meterId);
+      const body = res?.data ?? res ?? {};
+      if (body.success !== false) {
+        if (body.totalPower != null) {
+          listRow.value.totalPower = body.totalPower;
+        }
+        if (body.lastD6 != null) {
+          listRow.value.lastD6 = body.lastD6;
+        }
+        if (body.lastD6Time != null) {
+          listRow.value.lastD6Time = body.lastD6Time;
+        }
+        if (body.lastSyncTime != null) {
+          listRow.value.lastSyncTime = body.lastSyncTime;
+        }
+      }
+    } catch (e) {
+      console.warn("刷新累计电量失败", e);
     }
-  });
+  }
+  if (activeTab.value === "statistics") {
+    void usageStatsPanelRef.value?.refresh();
+  }
   loadAlarmRecords();
   if (activeTab.value === "operations") {
     loadOperationRecords();
@@ -939,7 +609,8 @@ const onClose = () => {
   flex-direction: column;
   width: 100%;
   max-width: 100%;
-  max-height: min(700px, 80vh);
+  height: min(820px, 88vh);
+  max-height: min(820px, 88vh);
   overflow: hidden;
 }
 
@@ -952,12 +623,17 @@ const onClose = () => {
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .biz-tabs {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-height: 0;
   height: 100%;
+  overflow: hidden;
 }
 
 .biz-tabs :deep(.el-tabs__header) {
@@ -967,11 +643,16 @@ const onClose = () => {
 .biz-tabs :deep(.el-tabs__content) {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
 }
 
+/* 滚轮滚动落在 pane 上，避免 height:100% + 内容溢出却无法滚动 */
 .biz-tabs :deep(.el-tab-pane) {
   height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .tab-pane-body {

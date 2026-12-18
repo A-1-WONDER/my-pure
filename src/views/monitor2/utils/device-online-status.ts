@@ -81,6 +81,9 @@ export function coerceOnlineCode(value: unknown): number | undefined {
   if (WRAPPER_STATUS_CODES.has(upper)) return undefined;
   if (upper === "TRUE" || upper === "ONLINE" || upper === "NORMAL") return 1;
   if (upper === "FALSE" || upper === "OFFLINE") return 0;
+  // 防御：误传入已格式化文案时仍可解析
+  if (raw === "在线" || raw === "正常") return 1;
+  if (raw === "离线" || raw === "异常") return 0;
   if (upper === "FAULT" || upper === "ERROR") return 3;
   if (upper === "STANDBY") return 2;
   if (/^-?\d+(\.0+)?$/.test(raw)) {
@@ -208,10 +211,41 @@ export type StampMetersOnlineOptions = {
 };
 
 /**
+ * 电表列表行：对齐后端 MeterOnlineStatusEnricher 已写入的 onlineCode。
+ * 不再二次拉取采集器列表盖章，避免与采集器页形成双请求竞态。
+ */
+export function normalizeMeterOnlineFromBackend<T extends Record<string, any>>(
+  meters: T[]
+): T[] {
+  return meters.map(meter => {
+    const code =
+      coerceOnlineCode(meter?.onlineCode) ??
+      (meter?.onlineStatus !== null && meter?.onlineStatus !== undefined
+        ? coerceOnlineCode(meter.onlineStatus)
+        : undefined) ??
+      coerceOnlineCode(meter?.collectorOnline);
+    if (code === undefined) {
+      return meter;
+    }
+    return {
+      ...meter,
+      onlineCode: code,
+      onlineStatus: code === 1,
+      collectorOnline:
+        meter?.collectorOnline !== null && meter?.collectorOnline !== undefined
+          ? coerceOnlineCode(meter.collectorOnline) ?? code
+          : code,
+      commsStatus: code
+    };
+  });
+}
+
+/**
  * 给电表行写入 onlineCode / collectorOnline。
  * preferCollector（默认建议 true）：所属采集器 status → 电表实时 → 离线。
  * false：电表实时 → 所属采集器 status → 离线（旧兼容）。
  * 不用信号强度；有用量不等于在线。
+ * 列表页优先用 {@link normalizeMeterOnlineFromBackend}；本方法留给统计明细等无后端 enrich 的路径。
  */
 export function stampMetersWithCollectorOnline<T extends Record<string, any>>(
   meters: T[],

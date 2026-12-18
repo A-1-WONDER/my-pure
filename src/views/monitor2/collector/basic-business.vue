@@ -150,6 +150,7 @@ import { reactive, ref, watch } from "vue";
 import { getCollectorDetail } from "@/api/collector";
 import { getMeterList, getMetersByCollector } from "@/api/meters";
 import {
+  coerceOnlineCode,
   getOnlineStatusDisplay,
   resolveMeterListOnlineDisplay
 } from "../utils/device-online-status";
@@ -272,18 +273,24 @@ const loadCollectorDetail = async collectorId => {
         : Array.isArray(metersData)
           ? metersData
           : [];
-    connectedDevices.value = connectedSource.map(item => ({
-      deviceId: item.id,
-      deviceType: "电表",
-      deviceNo: item.meterNo,
-      lastCommunication:
-        item.lastReadingTime || item.updatedAt || item.createdAt || "-",
-      // 与采集器页一致：下属电表在线态跟随本采集器 status
-      status: formatMeterStatus({
-        ...item,
-        collectorOnline: collectorData?.status ?? info.status ?? item.status
-      })
-    }));
+    connectedDevices.value = connectedSource.map(item => {
+      const collectorStatusCode =
+        coerceOnlineCode(collectorData?.status) ??
+        coerceOnlineCode(props.data?.status);
+      return {
+        deviceId: item.id,
+        deviceType: "电表",
+        deviceNo: item.meterNo,
+        lastCommunication:
+          item.lastReadingTime || item.updatedAt || item.createdAt || "-",
+        // 下属电表在线态跟随本采集器数字 status，勿传「在线」文案
+        status: formatMeterStatus({
+          ...item,
+          collectorOnline: collectorStatusCode,
+          onlineCode: collectorStatusCode ?? item.onlineCode
+        })
+      };
+    });
 
     info.meterCount = Array.isArray(meterListData)
       ? meterListData.length

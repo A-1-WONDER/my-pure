@@ -8,7 +8,7 @@ import {
   type StatsDisplayData
 } from "@/api/business-stats";
 
-const SESSION_PREFIX = "energy-summary:v2:";
+const SESSION_PREFIX = "energy-summary:v3:";
 const TTL_MS: Record<StatsDimension, number> = {
   hour: 5 * 60 * 1000,
   day: 10 * 60 * 1000,
@@ -29,13 +29,14 @@ export function buildEnergySummaryCacheKey(
   params: EnergyStatsQueryParams
 ): string {
   const ignoreRadio = params.ignoreRadio ?? 0;
+  const energySource = params.energySource ?? "d6";
   const collectors = params.collectorIds?.length
     ? [...params.collectorIds]
         .map(Number)
         .sort((a, b) => a - b)
         .join(",")
     : "all";
-  return `${params.dimension}|${params.startTime}|${params.endTime}|${ignoreRadio}|c:${collectors}`;
+  return `${params.dimension}|${params.startTime}|${params.endTime}|${ignoreRadio}|es:${energySource}|c:${collectors}`;
 }
 
 function isFresh(entry: CacheEntry, dimension: StatsDimension): boolean {

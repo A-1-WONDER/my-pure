@@ -16,6 +16,8 @@ export interface EnergyStatsQueryParams {
   startTime: string;
   endTime: string;
   ignoreRadio?: 0 | 1; // 0：不忽略互感器变比，1：忽略互感器变比
+  /** power | d6；默认 d6 */
+  energySource?: "power" | "d6";
 }
 
 // 电表统计项类型
@@ -73,7 +75,10 @@ export const getEnergyStatisticsSummary = (params: EnergyStatsQueryParams) => {
     "get",
     "/api/external/energy-statistics/summary",
     {
-      params
+      params: {
+        ...params,
+        energySource: params.energySource ?? "d6"
+      }
     }
   );
 };

@@ -14,15 +14,12 @@ import {
   updateMeter,
   updateMeterReading
 } from "@/api/meters";
-import { getCollectorList } from "@/api/collector";
 import { getMeterTypeConfig } from "@/config/meter-types";
 import { utils, writeFile } from "xlsx";
 import {
-  buildCollectorOnlineMap,
   meterRowMatchesOnlineFilter,
-  resolveMeterListOnlineDisplay,
-  stampMetersWithCollectorOnline,
-  unwrapCollectorListRows
+  normalizeMeterOnlineFromBackend,
+  resolveMeterListOnlineDisplay
 } from "../utils/device-online-status";
 
 const electricMeterConfig = getMeterTypeConfig("electric");
@@ -30,31 +27,13 @@ const electricMeterConfig = getMeterTypeConfig("electric");
 export function useElectricMeter(tableRef: Ref) {
   const allowDemoFallback = !import.meta.env.PROD;
 
-  /** 拉取全量采集器 status，按 id 建表（与采集器管理页同源） */
-  const loadCollectorOnlineMap = async () => {
-    try {
-      const result = (await getCollectorList({
-        page: 1,
-        size: 1000
-      })) as Record<string, unknown>;
-      return buildCollectorOnlineMap(unwrapCollectorListRows(result));
-    } catch (e) {
-      console.warn("加载采集器在线状态失败，电表将用本地兜底:", e);
-      return new Map<number, number>();
-    }
-  };
-
   /**
-   * 电表在线态只跟所属采集器 collectors.status（一采集器一电表）。
-   * 不再打详情接口二次覆盖，避免新增表/限流时与采集器页对不齐。
+   * 电表在线态只信后端 enrich（已按 collectors.status 写入 onlineCode）。
+   * 不再二次拉采集器列表，避免与采集器页双请求竞态。
    */
   const loadOnlineStatusForMeters = async (meters: any[]) => {
     if (!meters.length) return meters;
-
-    const collectorOnline = await loadCollectorOnlineMap();
-    return stampMetersWithCollectorOnline(meters, collectorOnline, {
-      preferCollector: true
-    });
+    return normalizeMeterOnlineFromBackend(meters);
   };
 
   const form = reactive({

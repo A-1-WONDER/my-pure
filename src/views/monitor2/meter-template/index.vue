@@ -47,10 +47,14 @@ const {
   onSearch,
   onEdit,
   onBiz,
+  onRefreshPower,
   clearAll,
   resetForm,
   onbatchDel,
   exportExcel,
+  monthExporting,
+  defaultExportMonth,
+  exportMonthEnergy,
   handleSizeChange,
   onSelectionCancel,
   handleCurrentChange,
@@ -60,6 +64,22 @@ const {
 // 根据表类型生成标题
 const pageTitle = computed(() => `${props.meterName}管理`);
 const exportFileName = computed(() => `${props.meterName}管理`);
+
+const monthExportVisible = ref(false);
+const exportMonthValue = ref(defaultExportMonth());
+
+const openMonthExportDialog = () => {
+  exportMonthValue.value = defaultExportMonth();
+  monthExportVisible.value = true;
+};
+
+const confirmMonthExport = async () => {
+  if (!exportMonthValue.value) return;
+  await exportMonthEnergy(exportMonthValue.value);
+  if (!monthExporting.value) {
+    monthExportVisible.value = false;
+  }
+};
 </script>
 
 <template>
@@ -123,8 +143,51 @@ const exportFileName = computed(() => `${props.meterName}管理`);
         >
           导出为Excel
         </el-button>
+        <el-button
+          v-if="meterType === 'electric'"
+          type="warning"
+          :icon="useRenderIcon(Download)"
+          :loading="monthExporting"
+          @click="openMonthExportDialog"
+        >
+          导出用电统计
+        </el-button>
       </el-form-item>
     </el-form>
+
+    <el-dialog
+      v-model="monthExportVisible"
+      title="导出全部电表用电"
+      width="460px"
+      destroy-on-close
+    >
+      <div class="mb-2 text-sm text-gray-500">
+        选择月份后一次导出全部电表：该月每一天的用电、该月合计，以及该年合计。数据来自本地日用电事实表，未同步到的日期按
+        0 填写。
+      </div>
+      <el-form label-width="80px">
+        <el-form-item label="统计月份">
+          <el-date-picker
+            v-model="exportMonthValue"
+            type="month"
+            value-format="YYYY-MM"
+            placeholder="选择月份"
+            :clearable="false"
+            class="w-full!"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="monthExportVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="monthExporting"
+          @click="confirmMonthExport"
+        >
+          确定导出
+        </el-button>
+      </template>
+    </el-dialog>
 
     <PureTableBar :title="pageTitle" :columns="columns" @refresh="onSearch">
       <template #buttons>
@@ -202,6 +265,17 @@ const exportFileName = computed(() => `${props.meterName}管理`);
               @click="onBiz(row)"
             >
               基本业务
+            </el-button>
+            <el-button
+              v-if="meterType === 'electric'"
+              class="reset-margin outline-hidden! ml-2"
+              link
+              type="primary"
+              :size="size"
+              :icon="useRenderIcon(Refresh)"
+              @click="onRefreshPower(row)"
+            >
+              刷新电量
             </el-button>
           </template>
         </pure-table>

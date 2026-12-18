@@ -5,6 +5,7 @@ import {
   extractCurrentOnlineStatus,
   getOnlineStatusDisplay,
   meterRowMatchesOnlineFilter,
+  normalizeMeterOnlineFromBackend,
   pickCurrentOnlineStatus,
   resolveMeterListOnlineDisplay,
   stampMetersWithCollectorOnline
@@ -135,6 +136,24 @@ describe("device-online-status", () => {
     expect(resolveMeterListOnlineDisplay(rows[1]).text).toBe("离线");
     // 无所属采集器时回退电表实时 onlineCode
     expect(resolveMeterListOnlineDisplay(rows[2]).text).toBe("在线");
+  });
+
+  it("normalizeMeterOnlineFromBackend trusts backend onlineCode", () => {
+    const rows = normalizeMeterOnlineFromBackend([
+      { id: 1, onlineCode: 1, onlineStatus: false },
+      { id: 2, onlineCode: 0, onlineStatus: true },
+      { id: 3, signalStrength: 90 }
+    ]);
+    expect(resolveMeterListOnlineDisplay(rows[0]).text).toBe("在线");
+    expect(resolveMeterListOnlineDisplay(rows[1]).text).toBe("离线");
+    expect(resolveMeterListOnlineDisplay(rows[2]).text).toBe("离线");
+  });
+
+  it("coerceOnlineCode accepts Chinese status labels", () => {
+    expect(coerceOnlineCode("在线")).toBe(1);
+    expect(coerceOnlineCode("离线")).toBe(0);
+    expect(coerceOnlineCode("正常")).toBe(1);
+    expect(coerceOnlineCode("异常")).toBe(0);
   });
 
   it("matches filter NORMAL/OFFLINE against display text", () => {

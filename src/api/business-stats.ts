@@ -16,6 +16,15 @@ const devicePowerHttpConfig: AxiosRequestConfig = {
 // 统计维度类型
 export type StatsDimension = "hour" | "day" | "month" | "year";
 
+/**
+ * monitor2 电表用量 / business-stats：默认 d6 轨。
+ * 日：切点前(2026-11-04)回退 power，切点后优先 d6；月/年：d6 表底差。
+ * 列表「当前读数」仍用 meters.lastD6，与本文件无关。
+ */
+export const ENERGY_SOURCE_POWER = "power" as const;
+/** 默认统计轨（日切点分流 + 月/年表底差） */
+export const ENERGY_SOURCE_D6 = "d6" as const;
+
 // 统计查询参数类型
 export interface EnergyStatsQueryParams {
   dimension: StatsDimension;
@@ -24,6 +33,8 @@ export interface EnergyStatsQueryParams {
   ignoreRadio?: 0 | 1; // 0：不忽略互感器变比，1：忽略互感器变比
   /** 可选：采集器 id 列表，后端仅汇总这些采集器下的电表 */
   collectorIds?: number[];
+  /** power | d6；用量统计默认 d6 */
+  energySource?: "power" | "d6";
 }
 
 // 电表统计项类型
@@ -336,6 +347,10 @@ export interface SiteEnergyKpi {
   powerThisYear?: number;
   powerLastYear?: number;
   source?: string;
+  yearExpectedDays?: number;
+  yearExpectedMeterCount?: number;
+  yearCoveredMeterCount?: number;
+  yearCoverageComplete?: boolean;
 }
 
 /**
@@ -346,7 +361,10 @@ export const getSiteEnergyKpi = (timeoutMs = 15000) => {
   return http.request<Result<SiteEnergyKpi> | SiteEnergyKpi>(
     "get",
     "/api/external/energy-statistics/kpi",
-    { timeout: timeoutMs }
+    {
+      params: { energySource: ENERGY_SOURCE_POWER },
+      timeout: timeoutMs
+    }
   );
 };
 
@@ -355,7 +373,10 @@ export const getEnergyStatisticsSummary = (
   timeoutMs = ENERGY_SUMMARY_TIMEOUT_MS
 ) => {
   const { collectorIds, ...rest } = params;
-  const query: Record<string, unknown> = { ...rest };
+  const query: Record<string, unknown> = {
+    ...rest,
+    energySource: rest.energySource ?? ENERGY_SOURCE_D6
+  };
   if (collectorIds?.length) {
     query.collectorIds = collectorIds.join(",");
   }
@@ -379,7 +400,7 @@ export const getDeviceDayPower = (deviceId: number, date: string) => {
     "get",
     `/api/external/energy-statistics/device/${deviceId}/day-power`,
     {
-      params: { date },
+      params: { date, energySource: ENERGY_SOURCE_D6 },
       ...devicePowerHttpConfig
     }
   );
@@ -395,7 +416,7 @@ export const getDeviceDayPowerBatch = (deviceIds: number[], date: string) => {
     count?: number;
     items?: Record<string, unknown>[];
   }>("post", "/api/external/energy-statistics/devices/day-power/batch", {
-    data: { deviceIds, date },
+    data: { deviceIds, date, energySource: ENERGY_SOURCE_D6 },
     timeout: 60000,
     ...devicePowerHttpConfig
   });
@@ -426,7 +447,7 @@ export const getDeviceMonthPower = (deviceId: number, yearMonth: string) => {
     "get",
     `/api/external/energy-statistics/device/${deviceId}/month-power`,
     {
-      params: { yearMonth },
+      params: { yearMonth, energySource: ENERGY_SOURCE_D6 },
       timeout: DEVICE_MONTH_POWER_TIMEOUT_MS,
       ...devicePowerHttpConfig
     }
@@ -443,8 +464,41 @@ export const getDeviceYearPower = (deviceId: number, year: string) => {
     "get",
     `/api/external/energy-statistics/device/${deviceId}/year-power`,
     {
-      params: { year },
+      params: { year, energySource: ENERGY_SOURCE_D6 },
       timeout: DEVICE_YEAR_POWER_TIMEOUT_MS,
+      ...devicePowerHttpConfig
+    }
+  );
+};
+
+/**
+ * 设备用量明细（图+表同源；统计值走 d6 轨，起止优先 meter_readings）
+ * GET /api/external/energy-statistics/device/{deviceId}/usage-detail
+ */
+export const getDeviceUsageDetail = (
+  deviceId: number,
+  params: {
+    dimension: StatsDimension;
+    startDate: string;
+    endDate: string;
+  }
+) => {
+  return http.request<Record<string, unknown>>(
+    "get",
+    `/api/external/energy-statistics/device/${deviceId}/usage-detail`,
+    {
+      params: {
+        dimension: params.dimension,
+        startDate: params.startDate,
+        endDate: params.endDate,
+        energySource: ENERGY_SOURCE_D6
+      },
+      timeout:
+        params.dimension === "year"
+          ? DEVICE_YEAR_POWER_TIMEOUT_MS
+          : params.dimension === "month"
+            ? DEVICE_MONTH_POWER_TIMEOUT_MS
+            : 60000,
       ...devicePowerHttpConfig
     }
   );

@@ -110,7 +110,8 @@ const powerThisMonth = ref(0);
 const powerLastMonth = ref(0);
 const powerThisYear = ref(0);
 const powerLastYear = ref(0);
-const POWER_SUMMARY_CACHE_KEY = "welcome:power-summary:v7";
+const yearCoverageNote = ref("");
+const POWER_SUMMARY_CACHE_KEY = "welcome:power-summary:v8";
 const POWER_SUMMARY_CACHE_TTL_MS = 10 * 60 * 1000;
 
 const alarmLoading = ref(false);
@@ -279,6 +280,10 @@ const applySiteEnergyKpi = (kpi: SiteEnergyKpi) => {
   powerLastMonth.value = Number(kpi.powerLastMonth) || 0;
   powerThisYear.value = Number(kpi.powerThisYear) || 0;
   powerLastYear.value = Number(kpi.powerLastYear) || 0;
+  yearCoverageNote.value =
+    kpi.yearCoverageComplete === false && kpi.yearExpectedMeterCount
+      ? `覆盖 ${kpi.yearCoveredMeterCount ?? 0}/${kpi.yearExpectedMeterCount} 表`
+      : "";
   powerSummaryHasSnapshot.value = true;
 };
 
@@ -304,6 +309,7 @@ type PowerSummaryCachePayload = {
   powerLastMonth: number;
   powerThisYear: number;
   powerLastYear: number;
+  yearCoverageNote?: string;
 };
 
 const computePowerSummaryKeys = () => {
@@ -338,6 +344,7 @@ const applyPowerSummaryCache = (parsed: PowerSummaryCachePayload) => {
   powerLastMonth.value = Number(parsed.powerLastMonth) || 0;
   powerThisYear.value = Number(parsed.powerThisYear) || 0;
   powerLastYear.value = Number(parsed.powerLastYear) || 0;
+  yearCoverageNote.value = parsed.yearCoverageNote || "";
   powerSummaryHasSnapshot.value = true;
 };
 
@@ -390,7 +397,8 @@ const buildPowerSummaryCachePayload = (
   powerThisMonth: powerThisMonth.value,
   powerLastMonth: powerLastMonth.value,
   powerThisYear: powerThisYear.value,
-  powerLastYear: powerLastYear.value
+  powerLastYear: powerLastYear.value,
+  yearCoverageNote: yearCoverageNote.value
 });
 
 /** 首页六项用电 KPI：一次读 fact 表，避免 month/year summary 扇出 3.2 超时 */
@@ -428,6 +436,7 @@ const loadPowerSummary = async () => {
       powerLastMonth.value = 0;
       powerThisYear.value = 0;
       powerLastYear.value = 0;
+      yearCoverageNote.value = "";
     }
   } finally {
     powerLoading.value = false;
@@ -722,6 +731,12 @@ onUnmounted(() => {
                       class="power-summary__value power-summary__value--red"
                     >
                       {{ formatPowerNumber(powerThisYear) }}
+                    </span>
+                    <span
+                      v-if="yearCoverageNote"
+                      class="power-summary__label"
+                    >
+                      {{ yearCoverageNote }}
                     </span>
                   </div>
                 </div>
